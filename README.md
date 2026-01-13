@@ -1,29 +1,52 @@
-# 实时语音转写系统 (MyRelaxWhisper)
+# Wispr - 实时语音转录工具
 
-基于 Whisper 和 FastAPI 的实时语音转写系统，可以将麦克风输入实时转换为文字并自动复制到剪贴板。
+基于 OpenAI Whisper 的 Windows 桌面语音转录应用，支持实时麦克风输入和历史记录管理。
 
 ## 功能特性
 
-- 实时语音转写 (使用 OpenAI Whisper 模型)
-- 自动复制转写文本到剪贴板
-- 支持多种音频输入设备选择
-- 提供 FastAPI RESTful API
-- 支持多种 Whisper 模型大小 (tiny/base/small/medium/large)
-- 支持中英文等多种语言
+- **实时转录**: 使用麦克风实时转录语音为文字
+- **双后端支持**: OpenAI Whisper (主要) + Hugging Face (可扩展)
+- **历史记录**: 自动保存所有转录记录到本地数据库
+- **搜索功能**: 在历史记录中搜索特定内容
+- **导出功能**: 导出历史记录为 TXT 或 JSON 格式
+- **多语言**: 支持中文、英文和自动检测
+- **模型选择**: 5 种 Whisper 模型大小可选
+- **GPU 加速**: 自动检测并使用 CUDA (如果可用)
+- **VAD 支持**: 可选的语音活动检测，减少静音转录
 
-## 环境要求
+## 项目结构
 
-- Python 3.10+
-- Conda 环境
-- Windows 系统 (PyAudio 支持)
+```
+Wispr/
+├── main.py                 # 应用入口
+├── ui/
+│   ├── __init__.py
+│   ├── main_window.py      # 主窗口 (wxPython)
+│   ├── history_panel.py    # 历史记录面板
+│   └── settings_panel.py   # 设置面板
+├── core/
+│   ├── __init__.py
+│   ├── transcriber.py      # 转录引擎基类
+│   ├── whisper_backend.py  # Whisper 后端
+│   ├── hf_backend.py       # Hugging Face 后端接口
+│   └── audio_capture.py    # 音频采集模块
+├── storage/
+│   ├── __init__.py
+│   ├── database.py         # SQLite 数据库管理
+│   └── models.py           # 数据模型
+├── utils/
+│   ├── __init__.py
+│   └── config.py           # 配置管理
+└── requirements.txt
+```
 
-## 安装步骤
+## 安装
 
-### 1. 创建 Conda 环境
+### 1. 克隆项目
 
 ```bash
-conda create -n whisper python=3.10 -y
-conda activate whisper
+git clone <repository-url>
+cd Wispr
 ```
 
 ### 2. 安装依赖
@@ -32,203 +55,138 @@ conda activate whisper
 pip install -r requirements.txt
 ```
 
-### 3. Windows 下 PyAudio 安装
-
-如果 PyAudio 安装失败，可以从预编译 wheel 安装:
+### 3. 安装 PyAudio (Windows)
 
 ```bash
-pip pip install pipwin
+pip install pipwin
 pipwin install pyaudio
 ```
 
 ## 使用方法
 
-### 方式一: 命令行模式
-
-直接运行主程序，使用交互式命令行界面:
+### 启动应用
 
 ```bash
-conda activate whisper
-python main.py
+python Wispr/main.py
 ```
 
-使用说明:
-1. 程序会列出所有可用的音频输入设备
-2. 输入设备编号或直接回车使用默认设备
-3. 开始说话，转写结果会实时显示并自动复制到剪贴板
-4. 按 Ctrl+C 停止录音
-
-### 方式二: FastAPI 服务模式
-
-启动 FastAPI 服务，通过 API 控制转写:
+或者使用 Python 模块方式:
 
 ```bash
-conda activate whisper
-python api.py
+python -m Wispr.main
 ```
 
-或使用 uvicorn:
+### 基本操作
 
-```bash
-uvicorn api:app --host 0.0.0.0 --port 8000 --reload
-```
+1. **开始转录**: 点击"开始录制"按钮
+2. **停止转录**: 点击"停止录制"按钮
+3. **查看历史**: 点击"历史记录"按钮查看所有转录
+4. **设置**: 点击"设置"按钮配置模型、语言等
+5. **导出**: 点击"导出"按钮将历史记录导出为文件
 
-API 文档访问: http://localhost:8000/docs
+## 配置
 
-## API 端点
+### Whisper 模型选择
 
-### 获取音频设备列表
+| 模型 | 大小 | 内存 | 速度 | 准确率 |
+|------|------|------|------|--------|
+| tiny | 39M | ~1GB | 最快 | ~70% |
+| base | 74M | ~1GB | 快 | ~85% |
+| small | 244M | ~2GB | 中等 | ~90% |
+| medium | 769M | ~5GB | 慢 | ~93% |
+| large | 1.5GB | ~10GB | 最慢 | ~95% |
 
-```bash
-GET /api/devices
-```
+### 语言设置
 
-响应示例:
-```json
-[
-  {
-    "index": 0,
-    "name": "麦克风 (Realtek High Definition Audio)",
-    "channels": 2,
-    "sample_rate": 48000
-  }
-]
-```
+- `zh` - 中文
+- `en` - 英文
+- `auto` - 自动检测
 
-### 开始录音和转写
+### 设备设置
 
-```bash
-POST /api/start
-Content-Type: application/json
+- `auto` - 自动选择 (CUDA 可用时使用 GPU)
+- `cpu` - 强制使用 CPU
+- `cuda` - 强制使用 CUDA GPU
 
-{
-  "device_index": 0,
-  "model_size": "base",
-  "language": "zh"
-}
-```
+## 数据存储
 
-参数说明:
-- `device_index`: 音频设备索引 (可选，默认使用默认设备)
-- `model_size`: Whisper 模型大小 (可选，默认 "base")
-  - 可选值: tiny, base, small, medium, large
-  - 模型越大，转写越准确，但速度越慢
-- `language`: 语言代码 (可选，默认 "zh")
-  - zh: 中文
-  - en: 英文
-
-### 停止录音和转写
-
-```bash
-POST /api/stop
-```
-
-### 获取状态
-
-```bash
-GET /api/status
-```
-
-响应示例:
-```json
-{
-  "is_recording": true,
-  "is_transcribing": true,
-  "current_text": "这是转写的文本内容..."
-}
-```
-
-### 获取剪贴板内容
-
-```bash
-GET /api/clipboard
-```
-
-### 清空剪贴板
-
-```bash
-POST /api/clipboard/clear
-```
-
-## 项目结构
+### 数据库位置
 
 ```
-MyRelaxWhisper/
-├── main.py                      # 主程序入口
-├── api.py                       # FastAPI 服务
-├── audio_capture.py             # 音频捕获模块
-├── transcription_service.py     # 转写服务模块
-├── requirements.txt             # 依赖列表
-└── README.md                    # 项目说明
+~/.wispr/wispr.db
 ```
 
-## 模型说明
+### 配置文件
 
-Whisper 提供多种规模的模型:
+```
+~/.wispr/config.json
+```
 
-| 模型 | 参数量 | 内存需求 | 速度 | 准确率 |
-|------|--------|----------|------|--------|
-| tiny | 39M | ~1GB | 最快 | 较低 |
-| base | 74M | ~1GB | 快 | 中等 |
-| small | 244M | ~2GB | 中等 | 较高 |
-| medium | 769M | ~5GB | 慢 | 高 |
-| large | 1550M | ~10GB | 最慢 | 最高 |
+### 日志文件
 
-推荐:
-- 一般使用: `base` 或 `small`
-- 追求准确率: `medium` 或 `large`
-- 低配置设备: `tiny`
+```
+~/.wispr/wispr.log
+```
 
-## 配置建议
+## Hugging Face 后端扩展
 
-### 音频参数
+`core/hf_backend.py` 提供了 Hugging Face 后端的接口。用户可以扩展 `HFBackend` 类来实现自己的模型。
 
-在 `audio_capture.py` 中可以调整:
-- `sample_rate`: 采样率 (Whisper 推荐 16000Hz)
-- `chunk_duration`: 音频块持续时间 (默认 5 秒)
-  - 越短延迟越低，但可能影响准确率
-  - 越长准确率越高，但延迟增加
+### 推荐的中文 ASR 模型
 
-### 转写参数
+```python
+# Wav2Vec2 XLSR-53 中文
+"facebook/wav2vec2-large-xlsr-53-chinese-zh-cn"
 
-在 `transcription_service.py` 中可以调整:
-- `model_size`: 模型大小
-- `language`: 语言设置
+# 阿里 Paraformer
+"alibaba-damo-academic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch"
+
+# FunASR
+"damo-speech/funasr"
+```
 
 ## 常见问题
 
-### 1. 无法找到音频设备
+### Q: PyAudio 安装失败
 
-- 检查系统麦克风是否正常工作
-- 确认 PyAudio 正确安装
-- 尝试以管理员权限运行
+A: 在 Windows 上，使用以下方式安装:
 
-### 2. 转写延迟过高
+```bash
+pip install pipwin
+pipwin install pyaudio
+```
 
-- 使用更小的模型 (tiny/base)
-- 减小 `chunk_duration` 参数
-- 如果有 GPU，确保 CUDA 正确安装
+### Q: CUDA 不可用
 
-### 3. 转写准确率低
+A: 确保安装了支持 CUDA 的 PyTorch:
 
-- 使用更大的模型 (small/medium)
-- 确保麦克风音质良好
-- 减少背景噪音
+```bash
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+```
 
-### 4. 剪贴板无法更新
+### Q: 转录结果不准确
 
-- Windows 下可能需要安装 `pywin32`:
-  ```bash
-  pip install pywin32
-  ```
+A: 尝试:
+1. 使用更大的模型 (small/medium)
+2. 确保音频采样率设置为 16000Hz
+3. 在安静环境中使用麦克风
 
-## 技术栈
+## 开发
 
-- **语音识别**: OpenAI Whisper
-- **Web 框架**: FastAPI
-- **音频处理**: PyAudio
-- **深度学习**: PyTorch
-- **剪贴板**: pyperclip
+### 代码结构
+
+- `TranscriberBase`: 转录引擎抽象基类
+- `WhisperBackend`: OpenAI Whisper 实现
+- `HFBackend`: Hugging Face 模型接口
+- `AudioCapture`: 音频采集 (支持 VAD)
+- `Database`: SQLite 数据库管理
+- `Config`: 配置文件管理
+
+### 扩展新的转录后端
+
+1. 继承 `TranscriberBase`
+2. 实现 `load_model()`, `transcribe()`, `unload_model()` 方法
+3. 在设置面板中添加选项
 
 ## 许可证
 
@@ -236,5 +194,6 @@ MIT License
 
 ## 致谢
 
-- OpenAI Whisper: https://github.com/openai/whisper
-- FastAPI: https://fastapi.tiangolo.com
+- [OpenAI Whisper](https://github.com/openai/whisper) - 强大的语音识别模型
+- [wxPython](https://wxpython.org/) - Python GUI 框架
+- [PyAudio](https://people.csail.mit.edu/hubert/pyaudio/) - 音频 I/O 库
